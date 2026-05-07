@@ -1,0 +1,1786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CircuitLab Simulator</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'Inter',sans-serif; overflow:hidden; }
+  canvas { display:block; cursor:crosshair; }
+  .mono { font-family:'JetBrains Mono',monospace; }
+  ::-webkit-scrollbar { width:6px; }
+  ::-webkit-scrollbar-track { background:#1e293b; }
+  ::-webkit-scrollbar-thumb { background:#475569; border-radius:3px; }
+  ::-webkit-scrollbar-thumb:hover { background:#64748b; }
+  .comp-item { transition: all 0.15s ease; }
+  .comp-item:hover { transform: translateY(-1px); }
+  .comp-item.active { ring: 2px solid #38bdf8; }
+  .glow-text { text-shadow: 0 0 10px currentColor; }
+  .tab-active { background: #1e293b; border-bottom: 2px solid #38bdf8; color: #38bdf8; }
+  .tab-inactive { background: transparent; border-bottom: 2px solid transparent; color: #94a3b8; }
+  .tab-inactive:hover { color: #cbd5e1; background: #1e293b80; }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button { opacity:1; }
+  .toast { animation: slideIn 0.3s ease, fadeOut 0.3s ease 2.7s; }
+  @keyframes slideIn { from { transform:translateX(100%); opacity:0; } to { transform:translateX(0); opacity:1; } }
+  @keyframes fadeOut { from { opacity:1; } to { opacity:0; } }
+</style>
+</head>
+<body class="bg-slate-950 text-slate-200 h-screen flex flex-col select-none">
+
+<!-- Top Toolbar -->
+<header class="bg-slate-900 border-b border-slate-700/50 px-3 py-2 flex items-center justify-between z-20 shrink-0">
+  <div class="flex items-center gap-3">
+    <div class="flex items-center gap-2">
+      <div class="w-8 h-8 bg-gradient-to-br from-sky-400 to-blue-600 rounded-lg flex items-center justify-center">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+      </div>
+      <h1 class="text-lg font-bold bg-gradient-to-r from-sky-400 to-blue-400 bg-clip-text text-transparent">CircuitLab</h1>
+    </div>
+    <div class="h-6 w-px bg-slate-700"></div>
+    <div class="flex items-center gap-1" id="modeButtons">
+      <button onclick="setMode('select')" data-mode="select" class="mode-btn px-3 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 transition-all bg-slate-700 text-white">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/></svg> Select
+      </button>
+      <button onclick="setMode('wire')" data-mode="wire" class="mode-btn px-3 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 transition-all text-slate-400 hover:bg-slate-800">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h8m4 0h4m0 0l-4-4m4 4l-4 4"/></svg> Wire
+      </button>
+      <button onclick="setMode('delete')" data-mode="delete" class="mode-btn px-3 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 transition-all text-slate-400 hover:bg-slate-800">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg> Delete
+      </button>
+    </div>
+  </div>
+  <div class="flex items-center gap-2">
+    <button onclick="rotateSelected()" class="px-3 py-1.5 rounded text-xs font-medium text-slate-400 hover:bg-slate-800 hover:text-white flex items-center gap-1 transition-all" title="Rotate (R)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6M23 20v-6h-6"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg> Rotate
+    </button>
+    <div class="h-6 w-px bg-slate-700"></div>
+    <button id="simBtn" onclick="toggleSimulation()" class="px-4 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 transition-all bg-emerald-600 hover:bg-emerald-500 text-white">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg> Simulate
+    </button>
+    <button onclick="clearCircuit()" class="px-3 py-1.5 rounded text-xs font-medium text-slate-400 hover:bg-red-900/40 hover:text-red-400 flex items-center gap-1 transition-all">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg> Clear
+    </button>
+  </div>
+</header>
+
+<div class="flex flex-1 overflow-hidden">
+  <!-- Left Sidebar - Component Palette -->
+  <aside class="w-56 bg-slate-900/80 border-r border-slate-700/50 flex flex-col shrink-0 z-10">
+    <div class="flex border-b border-slate-700/50">
+      <button onclick="switchCategory('sources')" data-cat="sources" class="cat-tab tab-active flex-1 py-2 text-[10px] font-semibold uppercase tracking-wider">Sources</button>
+      <button onclick="switchCategory('passive')" data-cat="passive" class="cat-tab tab-inactive flex-1 py-2 text-[10px] font-semibold uppercase tracking-wider">Passive</button>
+      <button onclick="switchCategory('semi')" data-cat="semi" class="cat-tab tab-inactive flex-1 py-2 text-[10px] font-semibold uppercase tracking-wider">Semi</button>
+    </div>
+    <div class="flex-1 overflow-y-auto p-2 space-y-1.5" id="componentPalette"></div>
+    <div class="p-2 border-t border-slate-700/50">
+      <div class="text-[10px] text-slate-500 text-center">Click to place • R to rotate • Del to remove</div>
+    </div>
+  </aside>
+
+  <!-- Center - Canvas -->
+  <main class="flex-1 relative bg-slate-950">
+    <canvas id="circuitCanvas"></canvas>
+    <div id="toastContainer" class="absolute top-4 right-4 space-y-2 z-30"></div>
+    <!-- Simulation overlay info -->
+    <div id="simBadge" class="absolute top-3 left-3 hidden z-20">
+      <div class="flex items-center gap-2 bg-emerald-600/20 border border-emerald-500/30 rounded-lg px-3 py-1.5 backdrop-blur-sm">
+        <div class="w-2 h-2 bg-emerald-400 rounded-full animate-pulse"></div>
+        <span class="text-emerald-400 text-xs font-semibold mono">DC ANALYSIS ACTIVE</span>
+      </div>
+    </div>
+    <!-- Netlist info -->
+    <div id="netInfo" class="absolute bottom-3 left-3 hidden z-20 bg-slate-800/90 backdrop-blur-sm rounded-lg p-3 border border-slate-700/50 max-w-xs">
+      <div class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider mb-1">Simulation Results</div>
+      <div id="netInfoContent" class="text-xs mono text-slate-300 space-y-0.5"></div>
+    </div>
+  </main>
+
+  <!-- Right Sidebar - Properties -->
+  <aside class="w-64 bg-slate-900/80 border-l border-slate-700/50 flex flex-col shrink-0 z-10">
+    <div class="p-3 border-b border-slate-700/50">
+      <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Properties</h3>
+    </div>
+    <div class="flex-1 overflow-y-auto" id="propertiesPanel">
+      <div class="p-4 text-center text-sm text-slate-500">
+        <svg class="mx-auto mb-2 text-slate-600" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9h6v6H9z"/></svg>
+        Select a component<br>to edit its properties
+      </div>
+    </div>
+    <!-- Quick Reference -->
+    <div class="p-3 border-t border-slate-700/50">
+      <div class="text-[10px] text-slate-500 font-semibold uppercase tracking-wider mb-2">Quick Reference</div>
+      <div class="space-y-1 text-[10px] text-slate-400">
+        <div class="flex justify-between"><span>Ohm's Law</span><span class="mono text-sky-400">V = IR</span></div>
+        <div class="flex justify-between"><span>Power</span><span class="mono text-sky-400">P = VI</span></div>
+        <div class="flex justify-between"><span>Series R</span><span class="mono text-sky-400">R = R1+R2</span></div>
+        <div class="flex justify-between"><span>Parallel R</span><span class="mono text-sky-400">1/R = 1/R1+1/R2</span></div>
+        <div class="flex justify-between"><span>KVL</span><span class="mono text-sky-400">ΣV = 0</span></div>
+        <div class="flex justify-between"><span>KCL</span><span class="mono text-sky-400">ΣI = 0</span></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+// ========================= CONSTANTS =========================
+const GRID = 20;
+const PORT_R = 6;
+const COMP_CATALOG = {
+  sources: [
+    { type:'dc_voltage', name:'DC Voltage', symbol:'Vdc', icon:'⏻', color:'#ef4444', defaultVal:5, unit:'V', min:0.1, max:1000, step:0.1, desc:'DC voltage supply' },
+    { type:'ac_voltage', name:'AC Voltage', symbol:'Vac', icon:'∿', color:'#f97316', defaultVal:5, unit:'V', min:0.1, max:1000, step:0.1, desc:'AC voltage supply', extra:[{key:'freq',label:'Frequency',default:60,unit:'Hz',min:1,max:1e6,step:1}] },
+    { type:'dc_current', name:'DC Current', symbol:'Idc', icon:'⏽', color:'#22c55e', defaultVal:0.01, unit:'A', min:0.001, max:10, step:0.001, desc:'DC current supply' },
+  ],
+  passive: [
+    { type:'resistor', name:'Resistor', symbol:'R', icon:'⏛', color:'#f97316', defaultVal:1000, unit:'Ω', min:1, max:1e8, step:1, desc:'Passive resistor' },
+    { type:'capacitor', name:'Capacitor', symbol:'C', icon:'⏚', color:'#3b82f6', defaultVal:1e-6, unit:'F', min:1e-12, max:1, step:1e-12, desc:'Passive capacitor' },
+    { type:'inductor', name:'Inductor', symbol:'L', icon:'⏦', color:'#a855f7', defaultVal:1e-3, unit:'H', min:1e-6, max:100, step:1e-6, desc:'Passive inductor' },
+    { type:'potentiometer', name:'Potentiometer', symbol:'P', icon:'☵', color:'#fb923c', defaultVal:10000, unit:'Ω', min:1, max:1e6, step:1, desc:'Variable resistor' },
+  ],
+  semi: [
+    { type:'diode', name:'Diode', symbol:'D', icon:'▷|', color:'#06b6d4', defaultVal:0.7, unit:'Vf', min:0.1, max:2, step:0.1, desc:'Silicon diode' },
+    { type:'led', name:'LED', symbol:'LED', icon:'💡', color:'#ef4444', defaultVal:2.0, unit:'Vf', min:1.5, max:4, step:0.1, desc:'Light emitting diode', extra:[{key:'ledColor',label:'Color',default:'red',options:['red','green','blue','yellow','white']}] },
+    { type:'npn', name:'NPN BJT', symbol:'Q', icon:'⫟', color:'#8b5cf6', defaultVal:100, unit:'β', min:10, max:1000, step:1, desc:'NPN bipolar transistor' },
+    { type:'switch_spst', name:'Switch', symbol:'SW', icon:'⏻', color:'#eab308', defaultVal:1, unit:'state', min:0, max:1, step:1, desc:'SPST switch (toggle)', isSwitch:true },
+  ]
+};
+
+// ========================= STATE =========================
+let components = [];
+let wires = [];
+let nextId = 1;
+let mode = 'select';
+let placingType = null;
+let placingCategory = null;
+let selectedComp = null;
+let wireStart = null;
+let tempWireEnd = null;
+let isDragging = false;
+let dragOff = {x:0,y:0};
+let isPanning = false;
+let panStart = {x:0,y:0};
+let panOff = {x:0,y:0};
+let viewOff = {x:0,y:0};
+let viewZoom = 1;
+let simulating = false;
+let simResults = null;
+let animTime = 0;
+let hoveredPort = null;
+let canvas, ctx;
+
+// ========================= COMPONENT CLASS =========================
+function createComponent(type, cat, x, y) {
+  const info = findComponentInfo(type, cat);
+  const comp = {
+    id: nextId++,
+    type: type,
+    cat: cat,
+    x: snapGrid(x),
+    y: snapGrid(y),
+    rotation: 0,
+    value: info.defaultVal,
+    label: info.symbol + nextId,
+    info: info,
+    extraValues: {}
+  };
+  if (info.extra) {
+    info.extra.forEach(e => {
+      comp.extraValues[e.key] = e.default;
+    });
+  }
+  return comp;
+}
+
+function findComponentInfo(type, cat) {
+  if (cat) {
+    const list = COMP_CATALOG[cat];
+    return list.find(c => c.type === type) || null;
+  }
+  for (const k of Object.keys(COMP_CATALOG)) {
+    const found = COMP_CATALOG[k].find(c => c.type === type);
+    if (found) return found;
+  }
+  return null;
+}
+
+function getCompInfo(comp) {
+  return findComponentInfo(comp.type, comp.cat);
+}
+
+function snapGrid(v) { return Math.round(v / GRID) * GRID; }
+
+// Port positions for each component type (relative to center, before rotation)
+function getPortDefs(comp) {
+  const t = comp.type;
+  switch(t) {
+    case 'dc_voltage': case 'ac_voltage': case 'dc_current':
+      return [{dx:-40,dy:0},{dx:40,dy:0}];
+    case 'resistor': case 'capacitor': case 'inductor': case 'potentiometer':
+      return [{dx:-40,dy:0},{dx:40,dy:0}];
+    case 'diode': case 'led':
+      return [{dx:-30,dy:0},{dx:30,dy:0}];
+    case 'npn':
+      return [{dx:-20,dy:20},{dx:-20,dy:-20},{dx:30,dy:0}]; // emitter, collector, base
+    case 'switch_spst':
+      return [{dx:-35,dy:0},{dx:35,dy:0}];
+    default:
+      return [{dx:-40,dy:0},{dx:40,dy:0}];
+  }
+}
+
+function rotatePoint(dx, dy, rot) {
+  const a = rot * Math.PI / 180;
+  const c = Math.cos(a), s = Math.sin(a);
+  return { x: dx*c - dy*s, y: dx*s + dy*c };
+}
+
+function getPortPositions(comp) {
+  const defs = getPortDefs(comp);
+  return defs.map(p => {
+    const r = rotatePoint(p.dx, p.dy, comp.rotation);
+    return { x: comp.x + r.x, y: comp.y + r.y };
+  });
+}
+
+// ========================= PALETTE RENDERING =========================
+function switchCategory(cat) {
+  document.querySelectorAll('.cat-tab').forEach(t => {
+    t.className = t.className.replace('tab-active','tab-inactive');
+  });
+  document.querySelector(`[data-cat="${cat}"]`).className = 
+    document.querySelector(`[data-cat="${cat}"]`).className.replace('tab-inactive','tab-active');
+  renderPalette(cat);
+}
+
+function renderPalette(cat) {
+  const pal = document.getElementById('componentPalette');
+  const items = COMP_CATALOG[cat];
+  pal.innerHTML = items.map(item => `
+    <div class="comp-item flex items-center gap-2 p-2 rounded-lg cursor-pointer hover:bg-slate-800 border border-transparent hover:border-slate-600/50 ${placingType===item.type?'border-sky-500/50 bg-slate-800':''}"
+         onclick="startPlacing('${item.type}','${cat}')">
+      <div class="w-9 h-9 rounded-lg flex items-center justify-center text-lg shrink-0" style="background:${item.color}20;color:${item.color}">
+        ${item.icon}
+      </div>
+      <div class="min-w-0">
+        <div class="text-xs font-semibold text-slate-200 truncate">${item.name}</div>
+        <div class="text-[10px] text-slate-500 truncate">${item.desc}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function startPlacing(type, cat) {
+  placingType = type;
+  placingCategory = cat;
+  mode = 'place';
+  updateModeButtons();
+  renderPalette(cat);
+  canvas.style.cursor = 'copy';
+}
+
+// ========================= MODE MANAGEMENT =========================
+function setMode(m) {
+  mode = m;
+  placingType = null;
+  placingCategory = null;
+  wireStart = null;
+  tempWireEnd = null;
+  updateModeButtons();
+  renderPalette('sources');
+  canvas.style.cursor = m==='select'?'default':m==='wire'?'crosshair':m==='delete'?'not-allowed':'copy';
+}
+
+function updateModeButtons() {
+  document.querySelectorAll('.mode-btn').forEach(b => {
+    const m = b.dataset.mode;
+    if (m === mode) {
+      b.className = 'mode-btn px-3 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 transition-all bg-slate-700 text-white';
+    } else {
+      b.className = 'mode-btn px-3 py-1.5 rounded text-xs font-medium flex items-center gap-1.5 transition-all text-slate-400 hover:bg-slate-800';
+    }
+  });
+}
+
+// ========================= CANVAS SETUP =========================
+function initCanvas() {
+  canvas = document.getElementById('circuitCanvas');
+  ctx = canvas.getContext('2d');
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+  canvas.addEventListener('mousedown', onMouseDown);
+  canvas.addEventListener('mousemove', onMouseMove);
+  canvas.addEventListener('mouseup', onMouseUp);
+  canvas.addEventListener('wheel', onWheel);
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('dblclick', onDblClick);
+  document.addEventListener('keydown', onKeyDown);
+}
+
+function resizeCanvas() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  canvas.width = r.width * devicePixelRatio;
+  canvas.height = r.height * devicePixelRatio;
+  canvas.style.width = r.width + 'px';
+  canvas.style.height = r.height + 'px';
+  ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+  render();
+}
+
+// ========================= RENDERING =========================
+function render() {
+  const w = canvas.width / devicePixelRatio;
+  const h = canvas.height / devicePixelRatio;
+  ctx.clearRect(0,0,w,h);
+  
+  ctx.save();
+  ctx.translate(viewOff.x, viewOff.y);
+  ctx.scale(viewZoom, viewZoom);
+  
+  drawGrid(w, h);
+  drawWires();
+  drawComponents();
+  drawTempWire();
+  drawSimOverlay();
+  
+  ctx.restore();
+}
+
+function drawGrid(w, h) {
+  const ox = -viewOff.x / viewZoom;
+  const oy = -viewOff.y / viewZoom;
+  const startX = Math.floor(ox / GRID) * GRID;
+  const startY = Math.floor(oy / GRID) * GRID;
+  const endX = startX + w / viewZoom + GRID;
+  const endY = startY + h / viewZoom + GRID;
+  
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 0.5 / viewZoom;
+  ctx.beginPath();
+  for (let x = startX; x <= endX; x += GRID) {
+    ctx.moveTo(x, startY); ctx.lineTo(x, endY);
+  }
+  for (let y = startY; y <= endY; y += GRID) {
+    ctx.moveTo(startX, y); ctx.lineTo(endX, y);
+  }
+  ctx.stroke();
+  
+  // Major grid
+  ctx.strokeStyle = '#293548';
+  ctx.lineWidth = 1 / viewZoom;
+  ctx.beginPath();
+  const majorStart = Math.floor(startX / (GRID*5)) * GRID * 5;
+  const majorStartY = Math.floor(startY / (GRID*5)) * GRID * 5;
+  for (let x = majorStart; x <= endX; x += GRID*5) {
+    ctx.moveTo(x, startY); ctx.lineTo(x, endY);
+  }
+  for (let y = majorStartY; y <= endY; y += GRID*5) {
+    ctx.moveTo(startX, y); ctx.lineTo(endX, y);
+  }
+  ctx.stroke();
+}
+
+function drawWires() {
+  wires.forEach(w => {
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    
+    const pts = getWirePoints(w);
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(pts[i].x, pts[i].y);
+    }
+    ctx.stroke();
+    
+    // Animated current flow if simulating
+    if (simulating && simResults && w.currentDir) {
+      drawCurrentFlow(pts, w.currentDir);
+    }
+  });
+}
+
+function getWirePoints(w) {
+  const pts = [{x:w.x1, y:w.y1}];
+  if (w.x1 !== w.x2 && w.y1 !== w.y2) {
+    pts.push({x:w.x2, y:w.y1});
+  }
+  pts.push({x:w.x2, y:w.y2});
+  return pts;
+}
+
+function drawCurrentFlow(pts, dir) {
+  if (pts.length < 2) return;
+  ctx.save();
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 8]);
+  ctx.lineDashOffset = -animTime * 0.05 * (dir > 0 ? 1 : -1);
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawComponents() {
+  components.forEach(comp => {
+    const info = getCompInfo(comp);
+    const isSelected = selectedComp && selectedComp.id === comp.id;
+    
+    ctx.save();
+    ctx.translate(comp.x, comp.y);
+    ctx.rotate(comp.rotation * Math.PI / 180);
+    
+    // Selection glow
+    if (isSelected) {
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 12;
+    }
+    
+    // Draw component body
+    ctx.strokeStyle = info.color;
+    ctx.fillStyle = 'transparent';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    
+    drawComponentSymbol(comp);
+    
+    ctx.shadowBlur = 0;
+    
+    // Label
+    ctx.save();
+    ctx.rotate(-comp.rotation * Math.PI / 180);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '9px Inter';
+    ctx.textAlign = 'center';
+    const labelText = comp.label + '=' + formatValue(comp.value, info.unit);
+    ctx.fillText(labelText, 0, -20);
+    
+    // Show voltage/current if simulating
+    if (simulating && simResults) {
+      const res = simResults.components[comp.id];
+      if (res) {
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = '8px JetBrains Mono';
+        let infoText = '';
+        if (res.voltage !== undefined) infoText += formatValue(Math.abs(res.voltage), 'V') + ' ';
+        if (res.current !== undefined) infoText += formatValue(Math.abs(res.current), 'A');
+        ctx.fillText(infoText, 0, 28);
+      }
+    }
+    ctx.restore();
+    
+    ctx.restore();
+    
+    // Draw ports
+    const ports = getPortPositions(comp);
+    ports.forEach((p, pi) => {
+      const isHovered = hoveredPort && hoveredPort.compId === comp.id && hoveredPort.portIdx === pi;
+      const isWireStart = wireStart && wireStart.compId === comp.id && wireStart.portIdx === pi;
+      
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, isHovered || isWireStart ? PORT_R + 2 : PORT_R, 0, Math.PI*2);
+      ctx.fillStyle = isHovered || isWireStart ? '#38bdf8' : (isSelected ? '#38bdf8' : '#64748b');
+      ctx.fill();
+      if (isHovered || isWireStart) {
+        ctx.strokeStyle = '#38bdf880';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    });
+  });
+}
+
+function drawComponentSymbol(comp) {
+  const t = comp.type;
+  const closed = comp.type === 'switch_spst' && comp.value === 1;
+  
+  switch(t) {
+    case 'resistor': drawResistor(); break;
+    case 'capacitor': drawCapacitor(); break;
+    case 'inductor': drawInductor(); break;
+    case 'potentiometer': drawResistor(); drawPotArrow(); break;
+    case 'dc_voltage': drawDcSource(comp); break;
+    case 'ac_voltage': drawAcSource(comp); break;
+    case 'dc_current': drawCurrentSource(); break;
+    case 'diode': drawDiode('#06b6d4'); break;
+    case 'led': drawDiode(getLedColor(comp)); drawLedArrows(getLedColor(comp)); break;
+    case 'npn': drawNPN(); break;
+    case 'switch_spst': drawSwitch(closed); break;
+  }
+}
+
+function drawResistor() {
+  // Zigzag
+  ctx.beginPath();
+  ctx.moveTo(-40, 0); ctx.lineTo(-30, 0);
+  const zig = [ [-30,0], [-25,-8], [-15,8], [-5,-8], [5,8], [15,-8], [25,8], [30,0] ];
+  zig.forEach(p => ctx.lineTo(p[0], p[1]));
+  ctx.lineTo(40, 0);
+  ctx.stroke();
+}
+
+function drawCapacitor() {
+  ctx.beginPath();
+  ctx.moveTo(-40, 0); ctx.lineTo(-6, 0);
+  ctx.moveTo(6, 0); ctx.lineTo(40, 0);
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-6, -12); ctx.lineTo(-6, 12);
+  ctx.moveTo(6, -12); ctx.lineTo(6, 12);
+  ctx.stroke();
+}
+
+function drawInductor() {
+  ctx.beginPath();
+  ctx.moveTo(-40, 0); ctx.lineTo(-24, 0);
+  for (let i = 0; i < 4; i++) {
+    const cx = -24 + i*12 + 6;
+    ctx.arc(cx, 0, 6, Math.PI, 0, false);
+  }
+  ctx.lineTo(40, 0);
+  ctx.stroke();
+}
+
+function drawPotArrow() {
+  ctx.beginPath();
+  ctx.moveTo(0, -18); ctx.lineTo(0, 4);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-3, -2); ctx.lineTo(0, 4); ctx.lineTo(3, -2);
+  ctx.stroke();
+}
+
+function drawDcSource(comp) {
+  ctx.beginPath();
+  ctx.arc(0, 0, 18, 0, Math.PI*2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-6, -6); ctx.lineTo(-6, 6);
+  ctx.moveTo(6, -3); ctx.lineTo(6, 3);
+  ctx.stroke();
+  // + and - labels
+  ctx.fillStyle = '#ef4444';
+  ctx.font = 'bold 10px Inter';
+  ctx.textAlign = 'center';
+  ctx.fillText('+', -6, -10);
+  ctx.fillText('−', 6, -10);
+  // Lead lines
+  ctx.beginPath();
+  ctx.moveTo(-40, 0); ctx.lineTo(-18, 0);
+  ctx.moveTo(18, 0); ctx.lineTo(40, 0);
+  ctx.stroke();
+  // Voltage label
+  ctx.fillStyle = '#fca5a5';
+  ctx.font = '8px JetBrains Mono';
+  ctx.fillText(formatValue(comp.value, 'V'), 0, 3);
+}
+
+function drawAcSource(comp) {
+  ctx.beginPath();
+  ctx.arc(0, 0, 18, 0, Math.PI*2);
+  ctx.stroke();
+  // Sine wave inside
+  ctx.beginPath();
+  for (let i = -12; i <= 12; i++) {
+    const y = Math.sin(i * 0.3) * 6;
+    if (i === -12) ctx.moveTo(i, y); else ctx.lineTo(i, y);
+  }
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-40, 0); ctx.lineTo(-18, 0);
+  ctx.moveTo(18, 0); ctx.lineTo(40, 0);
+  ctx.stroke();
+  ctx.fillStyle = '#fdba74';
+  ctx.font = '8px JetBrains Mono';
+  ctx.textAlign = 'center';
+  ctx.fillText(formatValue(comp.value, 'V'), 0, 3);
+}
+
+function drawCurrentSource() {
+  ctx.beginPath();
+  ctx.arc(0, 0, 18, 0, Math.PI*2);
+  ctx.stroke();
+  // Arrow inside
+  ctx.beginPath();
+  ctx.moveTo(0, 8); ctx.lineTo(0, -8);
+  ctx.moveTo(-4, -4); ctx.lineTo(0, -8); ctx.lineTo(4, -4);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-40, 0); ctx.lineTo(-18, 0);
+  ctx.moveTo(18, 0); ctx.lineTo(40, 0);
+  ctx.stroke();
+}
+
+function drawDiode(color) {
+  ctx.beginPath();
+  ctx.moveTo(-30, 0); ctx.lineTo(-8, 0);
+  ctx.moveTo(8, 0); ctx.lineTo(30, 0);
+  ctx.stroke();
+  // Triangle
+  ctx.beginPath();
+  ctx.moveTo(-8, -10); ctx.lineTo(8, 0); ctx.lineTo(-8, 10); ctx.closePath();
+  ctx.fillStyle = color + '40';
+  ctx.fill();
+  ctx.stroke();
+  // Bar
+  ctx.beginPath();
+  ctx.moveTo(8, -10); ctx.lineTo(8, 10);
+  ctx.stroke();
+}
+
+function drawLedArrows(color) {
+  // Glow effect
+  if (simulating && simResults) {
+    const res = simResults.components[comp.id];
+    // Check LED state based on sim results handled elsewhere
+  }
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  // Small arrows
+  [[-2,-14],[4,-12]].forEach(([ox,oy], i) => {
+    ctx.beginPath();
+    ctx.moveTo(ox, oy); ctx.lineTo(ox+6, oy-6);
+    ctx.moveTo(ox+3, oy-3); ctx.lineTo(ox+6, oy-6);
+    ctx.moveTo(ox+6, oy-6); ctx.lineTo(ox+3, oy-5);
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
+function drawNPN() {
+  // Base line
+  ctx.beginPath();
+  ctx.moveTo(-20, 0); ctx.lineTo(-6, 0);
+  ctx.stroke();
+  // Vertical bar
+  ctx.beginPath();
+  ctx.moveTo(-6, -12); ctx.lineTo(-6, 12);
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.lineWidth = 2;
+  // Collector
+  ctx.beginPath();
+  ctx.moveTo(-6, -6); ctx.lineTo(20, -16);
+  ctx.stroke();
+  // Emitter
+  ctx.beginPath();
+  ctx.moveTo(-6, 6); ctx.lineTo(20, 16);
+  ctx.stroke();
+  // Emitter arrow
+  ctx.beginPath();
+  ctx.moveTo(14, 10); ctx.lineTo(20, 16); ctx.lineTo(14, 16);
+  ctx.stroke();
+  // Base port
+  ctx.beginPath();
+  ctx.moveTo(-20, 0); ctx.lineTo(-6, 0);
+  ctx.stroke();
+}
+
+function drawSwitch(closed) {
+  ctx.beginPath();
+  ctx.moveTo(-35, 0); ctx.lineTo(-15, 0);
+  ctx.moveTo(15, 0); ctx.lineTo(35, 0);
+  ctx.stroke();
+  // Contact points
+  ctx.beginPath();
+  ctx.arc(-15, 0, 3, 0, Math.PI*2);
+  ctx.arc(15, 0, 3, 0, Math.PI*2);
+  ctx.fillStyle = closed ? '#22c55e' : '#eab308';
+  ctx.fill();
+  ctx.stroke();
+  // Switch arm
+  ctx.beginPath();
+  if (closed) {
+    ctx.moveTo(-15, 0); ctx.lineTo(15, 0);
+  } else {
+    ctx.moveTo(-15, 0); ctx.lineTo(12, -14);
+  }
+  ctx.stroke();
+}
+
+function drawTempWire() {
+  if (!wireStart || !tempWireEnd) return;
+  const sp = getPortPositions(components.find(c => c.id === wireStart.compId))[wireStart.portIdx];
+  ctx.save();
+  ctx.strokeStyle = '#38bdf880';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(sp.x, sp.y);
+  if (sp.x !== tempWireEnd.x && sp.y !== tempWireEnd.y) {
+    ctx.lineTo(tempWireEnd.x, sp.y);
+  }
+  ctx.lineTo(tempWireEnd.x, tempWireEnd.y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawSimOverlay() {
+  if (!simulating || !simResults) return;
+  
+  // Draw node voltages at nodes
+  Object.entries(simResults.nodes).forEach(([nodeKey, voltage]) => {
+    if (voltage === 0 || nodeKey === '0') return;
+    // Find a port at this node to place the label
+    const portInfo = findNodePosition(nodeKey);
+    if (!portInfo) return;
+    
+    ctx.save();
+    ctx.fillStyle = '#38bdf820';
+    ctx.strokeStyle = '#38bdf840';
+    ctx.lineWidth = 1;
+    const tw = 40;
+    roundRect(ctx, portInfo.x - tw/2, portInfo.y - 32, tw, 16, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '9px JetBrains Mono';
+    ctx.textAlign = 'center';
+    ctx.fillText(formatValue(voltage, 'V'), portInfo.x, portInfo.y - 21);
+    ctx.restore();
+  });
+  
+  // LED glow
+  components.forEach(comp => {
+    if (comp.type === 'led') {
+      const res = simResults.components[comp.id];
+      if (res && res.current > 0.0001) {
+        const color = getLedColor(comp);
+        const ports = getPortPositions(comp);
+        const px = (ports[0].x + ports[1].x) / 2;
+        const py = (ports[0].y + ports[1].y) / 2;
+        const brightness = Math.min(1, res.current / 0.02);
+        ctx.save();
+        const grad = ctx.createRadialGradient(px, py, 0, px, py, 30 * brightness);
+        grad.addColorStop(0, color + Math.round(brightness * 180).toString(16).padStart(2,'0'));
+        grad.addColorStop(1, color + '00');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, 30 * brightness, 0, Math.PI*2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  });
+}
+
+function findNodePosition(nodeKey) {
+  for (const comp of components) {
+    const ports = getPortPositions(comp);
+    for (let i = 0; i < ports.length; i++) {
+      const portNodeKey = comp.id + '_' + i;
+      if (simResults.portNodes[portNodeKey] === nodeKey) {
+        return { x: ports[i].x, y: ports[i].y };
+      }
+    }
+  }
+  return null;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.lineTo(x+w-r, y);
+  ctx.quadraticCurveTo(x+w, y, x+w, y+r);
+  ctx.lineTo(x+w, y+h-r);
+  ctx.quadraticCurveTo(x+w, y+h, x+w-r, y+h);
+  ctx.lineTo(x+r, y+h);
+  ctx.quadraticCurveTo(x, y+h, x, y+h-r);
+  ctx.lineTo(x, y+r);
+  ctx.quadraticCurveTo(x, y, x+r, y);
+  ctx.closePath();
+}
+
+// ========================= INTERACTION =========================
+function screenToWorld(sx, sy) {
+  return {
+    x: (sx - viewOff.x) / viewZoom,
+    y: (sy - viewOff.y) / viewZoom
+  };
+}
+
+function findPortAt(wx, wy) {
+  const threshold = PORT_R + 4;
+  for (const comp of components) {
+    const ports = getPortPositions(comp);
+    for (let i = 0; i < ports.length; i++) {
+      const dx = ports[i].x - wx, dy = ports[i].y - wy;
+      if (Math.sqrt(dx*dx + dy*dy) < threshold) {
+        return { compId: comp.id, portIdx: i, x: ports[i].x, y: ports[i].y };
+      }
+    }
+  }
+  return null;
+}
+
+function findCompAt(wx, wy) {
+  for (let i = components.length - 1; i >= 0; i--) {
+    const comp = components[i];
+    const dx = wx - comp.x, dy = wy - comp.y;
+    const r = rotatePoint(dx, dy, -comp.rotation);
+    const info = getCompInfo(comp);
+    const hw = 45, hh = 18;
+    if (Math.abs(r.x) < hw && Math.abs(r.y) < hh) return comp;
+  }
+  return null;
+}
+
+function onMouseDown(e) {
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left;
+  const sy = e.clientY - rect.top;
+  const w = screenToWorld(sx, sy);
+  
+  // Middle mouse for panning
+  if (e.button === 1) {
+    isPanning = true;
+    panStart = {x: sx, y: sy};
+    panOff = {...viewOff};
+    canvas.style.cursor = 'grabbing';
+    return;
+  }
+  
+  if (mode === 'place' && placingType) {
+    const comp = createComponent(placingType, placingCategory, w.x, w.y);
+    components.push(comp);
+    selectedComp = comp;
+    updateProperties();
+    showToast(`${getCompInfo(comp).name} placed`, 'success');
+    render();
+    return;
+  }
+  
+  if (mode === 'wire') {
+    const port = findPortAt(w.x, w.y);
+    if (port) {
+      if (!wireStart) {
+        wireStart = port;
+        tempWireEnd = {x: port.x, y: port.y};
+      } else {
+        if (port.compId !== wireStart.compId || port.portIdx !== wireStart.portIdx) {
+          const wire = {
+            id: nextId++,
+            x1: wireStart.x, y1: wireStart.y,
+            x2: port.x, y2: port.y,
+            startCompId: wireStart.compId, startPortIdx: wireStart.portIdx,
+            endCompId: port.compId, endPortIdx: port.portIdx,
+            currentDir: 0
+          };
+          // Check for duplicate
+          const dup = wires.find(w2 => 
+            (w2.startCompId === wire.startCompId && w2.startPortIdx === wire.startPortIdx &&
+             w2.endCompId === wire.endCompId && w2.endPortIdx === wire.endPortIdx) ||
+            (w2.startCompId === wire.endCompId && w2.startPortIdx === wire.endPortIdx &&
+             w2.endCompId === wire.startCompId && w2.endPortIdx === wire.startPortIdx)
+          );
+          if (!dup) {
+            wires.push(wire);
+            if (simulating) runSimulation();
+          }
+          wireStart = null;
+          tempWireEnd = null;
+        }
+      }
+    } else {
+      wireStart = null;
+      tempWireEnd = null;
+    }
+    render();
+    return;
+  }
+  
+  if (mode === 'delete') {
+    const port = findPortAt(w.x, w.y);
+    // Delete wire connected to port
+    const comp = findCompAt(w.x, w.y);
+    if (comp) {
+      deleteComponent(comp.id);
+      showToast('Component removed', 'info');
+    } else {
+      // Check wire near click
+      const wireIdx = findWireAt(w.x, w.y);
+      if (wireIdx >= 0) {
+        wires.splice(wireIdx, 1);
+        showToast('Wire removed', 'info');
+      }
+    }
+    render();
+    return;
+  }
+  
+  if (mode === 'select') {
+    const comp = findCompAt(w.x, w.y);
+    if (comp) {
+      selectedComp = comp;
+      isDragging = true;
+      dragOff = {x: w.x - comp.x, y: w.y - comp.y};
+    } else {
+      selectedComp = null;
+      // Start panning
+      isPanning = true;
+      panStart = {x: sx, y: sy};
+      panOff = {...viewOff};
+      canvas.style.cursor = 'grabbing';
+    }
+    updateProperties();
+    render();
+  }
+}
+
+function onMouseMove(e) {
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left;
+  const sy = e.clientY - rect.top;
+  const w = screenToWorld(sx, sy);
+  
+  if (isPanning) {
+    viewOff.x = panOff.x + (sx - panStart.x);
+    viewOff.y = panOff.y + (sy - panStart.y);
+    render();
+    return;
+  }
+  
+  if (isDragging && selectedComp) {
+    selectedComp.x = snapGrid(w.x - dragOff.x);
+    selectedComp.y = snapGrid(w.y - dragOff.y);
+    // Update connected wire positions
+    updateWirePositions();
+    if (simulating) runSimulation();
+    render();
+    return;
+  }
+  
+  if (mode === 'wire' && wireStart) {
+    const port = findPortAt(w.x, w.y);
+    if (port) {
+      tempWireEnd = {x: port.x, y: port.y};
+    } else {
+      tempWireEnd = {x: snapGrid(w.x), y: snapGrid(w.y)};
+    }
+    render();
+    return;
+  }
+  
+  // Hover detection for ports
+  const oldHover = hoveredPort;
+  hoveredPort = findPortAt(w.x, w.y);
+  if (hoveredPort !== oldHover) render();
+}
+
+function onMouseUp(e) {
+  isDragging = false;
+  if (isPanning) {
+    isPanning = false;
+    canvas.style.cursor = mode==='select'?'default':mode==='wire'?'crosshair':'not-allowed';
+  }
+}
+
+function onWheel(e) {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const sx = e.clientX - rect.left;
+  const sy = e.clientY - rect.top;
+  
+  const oldZoom = viewZoom;
+  const delta = e.deltaY > 0 ? 0.9 : 1.1;
+  viewZoom = Math.max(0.2, Math.min(5, viewZoom * delta));
+  
+  // Zoom towards cursor
+  viewOff.x = sx - (sx - viewOff.x) * (viewZoom / oldZoom);
+  viewOff.y = sy - (sy - viewOff.y) * (viewZoom / oldZoom);
+  
+  render();
+}
+
+function onDblClick(e) {
+  if (selectedComp && selectedComp.type === 'switch_spst') {
+    selectedComp.value = selectedComp.value === 1 ? 0 : 1;
+    updateProperties();
+    if (simulating) runSimulation();
+    render();
+    return;
+  }
+  if (selectedComp) {
+    showPropertyEditor();
+  }
+}
+
+function onKeyDown(e) {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  
+  if (e.key === 'r' || e.key === 'R') {
+    if (selectedComp) {
+      selectedComp.rotation = (selectedComp.rotation + 90) % 360;
+      updateWirePositions();
+      if (simulating) runSimulation();
+      render();
+    }
+  }
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    if (selectedComp) {
+      deleteComponent(selectedComp.id);
+      selectedComp = null;
+      updateProperties();
+      render();
+    }
+  }
+  if (e.key === 'Escape') {
+    if (mode === 'place') {
+      placingType = null;
+      placingCategory = null;
+      setMode('select');
+    }
+    wireStart = null;
+    tempWireEnd = null;
+    render();
+  }
+  if (e.key === 'w' || e.key === 'W') setMode('wire');
+  if (e.key === 'v' || e.key === 'V') setMode('select');
+  if (e.key === 's' || e.key === 'S') { e.preventDefault(); toggleSimulation(); }
+}
+
+function deleteComponent(compId) {
+  components = components.filter(c => c.id !== compId);
+  wires = wires.filter(w => w.startCompId !== compId && w.endCompId !== compId);
+  if (simulating) runSimulation();
+}
+
+function updateWirePositions() {
+  wires.forEach(w => {
+    const sc = components.find(c => c.id === w.startCompId);
+    const ec = components.find(c => c.id === w.endCompId);
+    if (sc) {
+      const ports = getPortPositions(sc);
+      w.x1 = ports[w.startPortIdx].x;
+      w.y1 = ports[w.startPortIdx].y;
+    }
+    if (ec) {
+      const ports = getPortPositions(ec);
+      w.x2 = ports[w.endPortIdx].x;
+      w.y2 = ports[w.endPortIdx].y;
+    }
+  });
+}
+
+function findWireAt(wx, wy) {
+  for (let i = wires.length - 1; i >= 0; i--) {
+    const w = wires[i];
+    const pts = getWirePoints(w);
+    for (let j = 0; j < pts.length - 1; j++) {
+      const dist = pointToSegmentDist(wx, wy, pts[j].x, pts[j].y, pts[j+1].x, pts[j+1].y);
+      if (dist < 8) return i;
+    }
+  }
+  return -1;
+}
+
+function pointToSegmentDist(px, py, x1, y1, x2, y2) {
+  const dx = x2-x1, dy = y2-y1;
+  const len2 = dx*dx + dy*dy;
+  if (len2 === 0) return Math.sqrt((px-x1)**2 + (py-y1)**2);
+  let t = ((px-x1)*dx + (py-y1)*dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  const projX = x1 + t*dx, projY = y1 + t*dy;
+  return Math.sqrt((px-projX)**2 + (py-projY)**2);
+}
+
+// ========================= PROPERTIES PANEL =========================
+function updateProperties() {
+  const panel = document.getElementById('propertiesPanel');
+  if (!selectedComp) {
+    panel.innerHTML = `
+      <div class="p-4 text-center text-sm text-slate-500">
+        <svg class="mx-auto mb-2 text-slate-600" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9h6v6H9z"/></svg>
+        Select a component<br>to edit its properties
+      </div>`;
+    return;
+  }
+  
+  const comp = selectedComp;
+  const info = getCompInfo(comp);
+  
+  let html = `
+    <div class="p-3 space-y-4">
+      <div class="flex items-center gap-2 pb-3 border-b border-slate-700/50">
+        <div class="w-8 h-8 rounded-lg flex items-center justify-center text-sm" style="background:${info.color}20;color:${info.color}">${info.icon}</div>
+        <div>
+          <div class="text-sm font-semibold text-slate-200">${info.name}</div>
+          <div class="text-[10px] text-slate-500">ID: ${comp.id} • ${info.desc}</div>
+        </div>
+      </div>
+      
+      <div>
+        <label class="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Label</label>
+        <input type="text" value="${comp.label}" onchange="selectedComp.label=this.value;render()"
+               class="w-full bg-slate-800 border border-slate-600/50 rounded px-2 py-1.5 text-xs text-slate-200 focus:border-sky-500 focus:outline-none">
+      </div>`;
+  
+  if (!info.isSwitch) {
+    html += `
+      <div>
+        <label class="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Value (${info.unit})</label>
+        <div class="flex gap-2">
+          <input type="number" value="${comp.value}" step="${info.step}" min="${info.min}" max="${info.max}"
+                 onchange="updateCompValue(parseFloat(this.value))"
+                 class="flex-1 bg-slate-800 border border-slate-600/50 rounded px-2 py-1.5 text-xs text-slate-200 mono focus:border-sky-500 focus:outline-none">
+          <span class="flex items-center text-xs text-slate-400 mono px-2 bg-slate-800 rounded">${info.unit}</span>
+        </div>
+        <div class="mt-1.5 text-[10px] text-slate-500">Range: ${info.min} – ${info.max} ${info.unit}</div>
+      </div>`;
+  } else {
+    html += `
+      <div>
+        <label class="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">State</label>
+        <div class="flex gap-2">
+          <button onclick="selectedComp.value=0;updateProperties();if(simulating)runSimulation();render()"
+                  class="flex-1 py-1.5 rounded text-xs font-medium ${comp.value===0?'bg-amber-600 text-white':'bg-slate-800 text-slate-400 hover:bg-slate-700'}">Open</button>
+          <button onclick="selectedComp.value=1;updateProperties();if(simulating)runSimulation();render()"
+                  class="flex-1 py-1.5 rounded text-xs font-medium ${comp.value===1?'bg-emerald-600 text-white':'bg-slate-800 text-slate-400 hover:bg-slate-700'}">Closed</button>
+        </div>
+      </div>`;
+  }
+  
+  // Extra properties
+  if (info.extra) {
+    info.extra.forEach(e => {
+      if (e.options) {
+        html += `
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">${e.label}</label>
+            <select onchange="selectedComp.extraValues['${e.key}']=this.value;if(simulating)runSimulation();render()"
+                    class="w-full bg-slate-800 border border-slate-600/50 rounded px-2 py-1.5 text-xs text-slate-200 focus:border-sky-500 focus:outline-none">
+              ${e.options.map(o => `<option value="${o}" ${comp.extraValues[e.key]===o?'selected':''}>${o}</option>`).join('')}
+            </select>
+          </div>`;
+      } else {
+        html += `
+          <div>
+            <label class="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">${e.label} (${e.unit})</label>
+            <input type="number" value="${comp.extraValues[e.key]||e.default}" step="${e.step}" min="${e.min}" max="${e.max}"
+                   onchange="selectedComp.extraValues['${e.key}']=parseFloat(this.value);if(simulating)runSimulation();render()"
+                   class="w-full bg-slate-800 border border-slate-600/50 rounded px-2 py-1.5 text-xs text-slate-200 mono focus:border-sky-500 focus:outline-none">
+          </div>`;
+      }
+    });
+  }
+  
+  // Rotation
+  html += `
+      <div>
+        <label class="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Rotation</label>
+        <div class="flex gap-1.5">
+          ${[0,90,180,270].map(r => `
+            <button onclick="selectedComp.rotation=${r};updateWirePositions();if(simulating)runSimulation();render();updateProperties()"
+                    class="flex-1 py-1.5 rounded text-[10px] font-medium ${comp.rotation===r?'bg-sky-600 text-white':'bg-slate-800 text-slate-400 hover:bg-slate-700'}">${r}°</button>
+          `).join('')}
+        </div>
+      </div>`;
+  
+  // Simulation results
+  if (simulating && simResults && simResults.components[comp.id]) {
+    const res = simResults.components[comp.id];
+    html += `
+      <div class="pt-3 border-t border-slate-700/50">
+        <div class="text-[10px] font-semibold text-emerald-400 uppercase tracking-wider mb-2">⚡ Simulation Results</div>
+        <div class="space-y-1.5">`;
+    if (res.voltage !== undefined) {
+      html += `<div class="flex justify-between text-xs"><span class="text-slate-400">Voltage</span><span class="mono text-sky-400">${formatValue(res.voltage, 'V')}</span></div>`;
+    }
+    if (res.current !== undefined) {
+      html += `<div class="flex justify-between text-xs"><span class="text-slate-400">Current</span><span class="mono text-sky-400">${formatValue(res.current, 'A')}</span></div>`;
+    }
+    if (res.power !== undefined) {
+      html += `<div class="flex justify-between text-xs"><span class="text-slate-400">Power</span><span class="mono text-sky-400">${formatValue(res.power, 'W')}</span></div>`;
+    }
+    html += `</div></div>`;
+  }
+  
+  html += `
+      <div class="pt-3 border-t border-slate-700/50">
+        <button onclick="deleteComponent(selectedComp.id);selectedComp=null;updateProperties();render()"
+                class="w-full py-1.5 rounded text-xs font-medium bg-red-900/30 text-red-400 hover:bg-red-900/50 transition-all">
+          Delete Component
+        </button>
+      </div>
+    </div>`;
+  
+  panel.innerHTML = html;
+}
+
+function updateCompValue(val) {
+  if (selectedComp) {
+    const info = getCompInfo(selectedComp);
+    selectedComp.value = Math.max(info.min, Math.min(info.max, val));
+    if (simulating) runSimulation();
+    render();
+    updateProperties();
+  }
+}
+
+function showPropertyEditor() {
+  updateProperties();
+}
+
+// ========================= SIMULATION ENGINE =========================
+function toggleSimulation() {
+  simulating = !simulating;
+  const btn = document.getElementById('simBtn');
+  const badge = document.getElementById('simBadge');
+  const netInfo = document.getElementById('netInfo');
+  
+  if (simulating) {
+    btn.className = 'px-4 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 transition-all bg-red-600 hover:bg-red-500 text-white';
+    btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg> Stop';
+    badge.classList.remove('hidden');
+    runSimulation();
+  } else {
+    btn.className = 'px-4 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 transition-all bg-emerald-600 hover:bg-emerald-500 text-white';
+    btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg> Simulate';
+    badge.classList.add('hidden');
+    netInfo.classList.add('hidden');
+    simResults = null;
+  }
+  render();
+  updateProperties();
+}
+
+function runSimulation() {
+  try {
+    const result = solveMNA();
+    simResults = result;
+    updateNetInfo();
+    updateProperties();
+  } catch(e) {
+    console.error('Simulation error:', e);
+    showToast('Simulation error: ' + e.message, 'error');
+  }
+}
+
+// Modified Nodal Analysis solver
+function solveMNA() {
+  const portNodes = {};
+  let nodeCount = 0;
+  let hasGround = false;
+  
+  // Assign initial node numbers to each port
+  components.forEach(comp => {
+    const ports = getPortPositions(comp);
+    ports.forEach((p, i) => {
+      const key = comp.id + '_' + i;
+      portNodes[key] = 'n' + nodeCount++;
+    });
+  });
+  
+  // Union-Find for merging connected nodes
+  const parent = {};
+  function find(x) {
+    if (parent[x] === undefined) parent[x] = x;
+    if (parent[x] !== x) parent[x] = find(parent[x]);
+    return parent[x];
+  }
+  function union(a, b) {
+    const pa = find(a), pb = find(b);
+    if (pa !== pb) parent[pa] = pb;
+  }
+  
+  // Merge nodes connected by wires
+  wires.forEach(w => {
+    const key1 = w.startCompId + '_' + w.startPortIdx;
+    const key2 = w.endCompId + '_' + w.endPortIdx;
+    if (portNodes[key1] !== undefined && portNodes[key2] !== undefined) {
+      union(portNodes[key1], portNodes[key2]);
+    }
+  });
+  
+  // Merge nodes at same position (port connections)
+  const posMap = {};
+  components.forEach(comp => {
+    const ports = getPortPositions(comp);
+    ports.forEach((p, i) => {
+      const key = comp.id + '_' + i;
+      const posKey = snapGrid(p.x) + ',' + snapGrid(p.y);
+      if (posMap[posKey]) {
+        union(portNodes[key], posMap[posKey]);
+      } else {
+        posMap[posKey] = portNodes[key];
+      }
+    });
+  });
+  
+  // Find ground node
+  components.forEach(comp => {
+    if (comp.type === 'dc_voltage' || comp.type === 'ac_voltage' || comp.type === 'dc_current') {
+      // For voltage sources, the negative terminal (port 1) connects to ground implicitly
+      // Actually, we need an explicit ground. Let's use the negative terminal of voltage sources as reference
+    }
+  });
+  
+  // Assign final node numbers
+  const rootSet = new Set();
+  Object.keys(portNodes).forEach(k => {
+    rootSet.add(find(portNodes[k]));
+  });
+  
+  // Check for ground - we need at least one voltage source or ground component
+  // Find a reference node: use the second port (negative) of the first voltage source
+  let groundRoot = null;
+  for (const comp of components) {
+    if (comp.type === 'dc_voltage' || comp.type === 'ac_voltage') {
+      const key = comp.id + '_1'; // Negative terminal
+      groundRoot = find(portNodes[key]);
+      break;
+    }
+  }
+  if (!groundRoot) {
+    // Use first node as ground
+    groundRoot = find(portNodes[Object.keys(portNodes)[0]]);
+  }
+  
+  // Map roots to numbers, ground = 0
+  const rootToNum = {};
+  rootToNum[groundRoot] = 0;
+  let num = 1;
+  rootSet.forEach(r => {
+    if (r !== groundRoot) rootToNum[r] = num++;
+  });
+  
+  // Build port to node number mapping
+  const portToNode = {};
+  Object.keys(portNodes).forEach(k => {
+    portToNode[k] = rootToNum[find(portNodes[k])];
+  });
+  
+  const n = num - 1; // Number of non-ground nodes
+  if (n === 0) {
+    return { nodes: { '0': 0 }, components: {}, portNodes: portToNode };
+  }
+  
+  // Count voltage sources (including LEDs, diodes in forward bias)
+  let voltageSourceCount = 0;
+  const vsIndex = {}; // component id -> vs index
+  
+  components.forEach(comp => {
+    if (comp.type === 'dc_voltage' || comp.type === 'ac_voltage') {
+      vsIndex[comp.id] = voltageSourceCount++;
+    } else if (comp.type === 'dc_current') {
+      // Current source - no extra unknown
+    } else if (comp.type === 'led' || comp.type === 'diode') {
+      // Model as voltage source (simplified)
+      vsIndex[comp.id] = voltageSourceCount++;
+    } else if (comp.type === 'switch_spst') {
+      if (comp.value === 1) {
+        // Closed switch = short circuit = voltage source with 0V
+        vsIndex[comp.id] = voltageSourceCount++;
+      }
+    }
+  });
+  
+  const totalSize = n + voltageSourceCount;
+  if (totalSize === 0) {
+    return { nodes: { '0': 0 }, components: {}, portNodes: portToNode };
+  }
+  
+  // Initialize MNA matrix and RHS vector
+  const A = Array.from({length: totalSize}, () => new Array(totalSize).fill(0));
+  const b = new Array(totalSize).fill(0);
+  
+  // Stamp each component
+  components.forEach(comp => {
+    const info = getCompInfo(comp);
+    const ports = getPortPositions(comp);
+    
+    switch(comp.type) {
+      case 'resistor': {
+        const n0 = portToNode[comp.id + '_0'];
+        const n1 = portToNode[comp.id + '_1'];
+        const g = 1 / comp.value; // conductance
+        if (n0 > 0) A[n0-1][n0-1] += g;
+        if (n1 > 0) A[n1-1][n1-1] += g;
+        if (n0 > 0 && n1 > 0) { A[n0-1][n1-1] -= g; A[n1-1][n0-1] -= g; }
+        break;
+      }
+      case 'potentiometer': {
+        // Model as resistor
+        const n0 = portToNode[comp.id + '_0'];
+        const n1 = portToNode[comp.id + '_1'];
+        const g = 1 / comp.value;
+        if (n0 > 0) A[n0-1][n0-1] += g;
+        if (n1 > 0) A[n1-1][n1-1] += g;
+        if (n0 > 0 && n1 > 0) { A[n0-1][n1-1] -= g; A[n1-1][n0-1] -= g; }
+        break;
+      }
+      case 'capacitor': {
+        // DC: open circuit (very high resistance)
+        const n0 = portToNode[comp.id + '_0'];
+        const n1 = portToNode[comp.id + '_1'];
+        const g = 1e-12; // Very small conductance
+        if (n0 > 0) A[n0-1][n0-1] += g;
+        if (n1 > 0) A[n1-1][n1-1] += g;
+        if (n0 > 0 && n1 > 0) { A[n0-1][n1-1] -= g; A[n1-1][n0-1] -= g; }
+        break;
+      }
+      case 'inductor': {
+        // DC: short circuit (modeled as voltage source with 0V)
+        const n0 = portToNode[comp.id + '_0'];
+        const n1 = portToNode[comp.id + '_1'];
+        const vi = vsIndex[comp.id];
+        if (vi === undefined) break;
+        const i_n = n + vi;
+        // Voltage source stamp
+        if (n0 > 0) { A[n0-1][i_n] += 1; A[i_n][n0-1] += 1; }
+        if (n1 > 0) { A[n1-1][i_n] -= 1; A[i_n][n1-1] -= 1; }
+        // Handle ground connections for voltage source
+        if (n0 === 0 && n1 > 0) { A[i_n][n1-1] -= 1; A[n1-1][i_n] -= 1; }
+        if (n1 === 0 && n0 > 0) { A[i_n][n0-1] += 1; A[n0-1][i_n] += 1; }
+        b[i_n] = 0; // 0V for short circuit
+        break;
+      }
+      case 'dc_voltage': {
+        const n0 = portToNode[comp.id + '_0']; // + terminal
+        const n1 = portToNode[comp.id + '_1']; // - terminal
+        const vi = vsIndex[comp.id];
+        if (vi === undefined) break;
+        const i_n = n + vi;
+        // Voltage source stamp: n0 is +, n1 is -
+        if (n0 > 0) { A[n0-1][i_n] += 1; A[i_n][n0-1] += 1; }
+        if (n1 > 0) { A[n1-1][i_n] -= 1; A[i_n][n1-1] -= 1; }
+        b[i_n] = comp.value;
+        break;
+      }
+      case 'ac_voltage': {
+        const n0 = portToNode[comp.id + '_0'];
+        const n1 = portToNode[comp.id + '_1'];
+        const vi = vsIndex[comp.id];
+        if (vi === undefined) break;
+        const i_n = n + vi;
+        if (n0 > 0) { A[n0-1][i_n] += 1; A[i_n][n0-1] += 1; }
+        if (n1 > 0) { A[n1-1][i_n] -= 1; A[i_n][n1-1] -= 1; }
+        b[i_n] = comp.value; // Peak voltage for DC snapshot
+        break;
+      }
+      case 'dc_current': {
+        const n0 = portToNode[comp.id + '_0']; // + terminal (current flows out)
+        const n1 = portToNode[comp.id + '_1']; // - terminal
+        // Current source: current flows from n1 to n0 through external circuit
+        if (n0 > 0) b[n0-1] += comp.value;
+        if (n1 > 0) b[n1-1] -= comp.value;
+        break;
+      }
+      case 'led': {
+        const n0 = portToNode[comp.id + '_0']; // anode
+        const n1 = portToNode[comp.id + '_1']; // cathode
+        const vi = vsIndex[comp.id];
+        if (vi === undefined) break;
+        const i_n = n + vi;
+        // Model LED as voltage source with forward voltage
+        if (n0 > 0) { A[n0-1][i_n] += 1; A[i_n][n0-1] += 1; }
+        if (n1 > 0) { A[n1-1][i_n] -= 1; A[i_n][n1-1] -= 1; }
+        b[i_n] = comp.value; // Forward voltage
+        // Add small series resistance
+        const g = 1 / 10; // 10 ohm dynamic resistance
+        if (n0 > 0) A[n0-1][n0-1] += g;
+        if (n1 > 0) A[n1-1][n1-1] += g;
+        if (n0 > 0 && n1 > 0) { A[n0-1][n1-1] -= g; A[n1-1][n0-1] -= g; }
+        break;
+      }
+      case 'diode': {
+        const n0 = portToNode[comp.id + '_0']; // anode
+        const n1 = portToNode[comp.id + '_1']; // cathode
+        const vi = vsIndex[comp.id];
+        if (vi === undefined) break;
+        const i_n = n + vi;
+        if (n0 > 0) { A[n0-1][i_n] += 1; A[i_n][n0-1] += 1; }
+        if (n1 > 0) { A[n1-1][i_n] -= 1; A[i_n][n1-1] -= 1; }
+        b[i_n] = comp.value;
+        const g = 1 / 5;
+        if (n0 > 0) A[n0-1][n0-1] += g;
+        if (n1 > 0) A[n1-1][n1-1] += g;
+        if (n0 > 0 && n1 > 0) { A[n0-1][n1-1] -= g; A[n1-1][n0-1] -= g; }
+        break;
+      }
+      case 'switch_spst': {
+        if (comp.value === 1) {
+          // Closed: voltage source with 0V
+          const n0 = portToNode[comp.id + '_0'];
+          const n1 = portToNode[comp.id + '_1'];
+          const vi = vsIndex[comp.id];
+          if (vi === undefined) break;
+          const i_n = n + vi;
+          if (n0 > 0) { A[n0-1][i_n] += 1; A[i_n][n0-1] += 1; }
+          if (n1 > 0) { A[n1-1][i_n] -= 1; A[i_n][n1-1] -= 1; }
+          b[i_n] = 0;
+        }
+        // Open: nothing to stamp
+        break;
+      }
+      case 'npn': {
+        // Simplified NPN model: Vbe-controlled current source
+        // Collector current = beta * (Vb - Ve) / Rbe
+        // For simplicity, model as: base-emitter as diode, collector current as dependent source
+        const nC = portToNode[comp.id + '_1']; // collector
+        const nB = portToNode[comp.id + '_2']; // base
+        const nE = portToNode[comp.id + '_0']; // emitter
+        const beta = comp.value;
+        // B-E as diode (voltage source ~0.7V + resistance)
+        const gbe = beta / 1000; // Simplified transconductance
+        const gce = 1 / 100000; // High output impedance
+        // Simplified: just add a small conductance
+        if (nC > 0) A[nC-1][nC-1] += gce;
+        if (nE > 0) A[nE-1][nE-1] += gbe;
+        if (nB > 0) A[nB-1][nB-1] += 1/1000;
+        if (nC > 0 && nE > 0) { A[nC-1][nE-1] -= gce; A[nE-1][nC-1] -= gce; }
+        if (nB > 0 && nE > 0) { A[nB-1][nE-1] -= 1/1000; A[nE-1][nB-1] -= 1/1000; }
+        break;
+      }
+    }
+  });
+  
+  // Solve the system Ax = b using Gaussian elimination
+  const x = solveLinearSystem(A, b);
+  if (!x) {
+    throw new Error('Circuit has no unique solution (singular matrix). Check connections and ground reference.');
+  }
+  
+  // Extract results
+  const nodeVoltages = { '0': 0 };
+  for (let i = 0; i < n; i++) {
+    nodeVoltages['n' + (i+1)] = x[i];
+  }
+  
+  const compResults = {};
+  components.forEach(comp => {
+    const n0 = portToNode[comp.id + '_0'];
+    const n1 = portToNode[comp.id + '_1'];
+    const v0 = n0 === 0 ? 0 : x[n0-1];
+    const v1 = n1 === 0 ? 0 : x[n1-1];
+    const voltage = v0 - v1;
+    let current = undefined;
+    
+    if (vsIndex[comp.id] !== undefined) {
+      current = x[n + vsIndex[comp.id]]; // Branch current
+    } else if (comp.type === 'resistor' || comp.type === 'potentiometer') {
+      current = voltage / comp.value;
+    } else if (comp.type === 'capacitor') {
+      current = 0; // DC steady state
+    } else if (comp.type === 'dc_current') {
+      current = comp.value;
+    }
+    
+    compResults[comp.id] = {
+      voltage: voltage,
+      current: current,
+      power: current !== undefined ? Math.abs(voltage * current) : undefined
+    };
+  });
+  
+  // Update wire current directions
+  wires.forEach(w => {
+    const comp1 = components.find(c => c.id === w.startCompId);
+    const comp2 = components.find(c => c.id === w.endCompId);
+    const v1s = portToNode[w.startCompId + '_' + w.startPortIdx];
+    const v1e = portToNode[w.endCompId + '_' + w.endPortIdx];
+    if (v1s !== undefined && v1e !== undefined) {
+      const vs = v1s === 0 ? 0 : x[v1s-1];
+      const ve = v1e === 0 ? 0 : x[v1e-1];
+      w.currentDir = vs >= ve ? 1 : -1;
+    } else {
+      w.currentDir = 0;
+    }
+  });
+  
+  return {
+    nodes: nodeVoltages,
+    components: compResults,
+    portNodes: portToNode
+  };
+}
+
+function solveLinearSystem(A, b) {
+  const n = A.length;
+  if (n === 0) return [];
+  
+  // Create augmented matrix
+  const aug = A.map((row, i) => [...row, b[i]]);
+  
+  // Forward elimination with partial pivoting
+  for (let col = 0; col < n; col++) {
+    let maxRow = col;
+    let maxVal = Math.abs(aug[col][col]);
+    for (let row = col + 1; row < n; row++) {
+      if (Math.abs(aug[row][col]) > maxVal) {
+        maxVal = Math.abs(aug[row][col]);
+        maxRow = row;
+      }
+    }
+    [aug[col], aug[maxRow]] = [aug[maxRow], aug[col]];
+    
+    if (Math.abs(aug[col][col]) < 1e-15) continue;
+    
+    for (let row = col + 1; row < n; row++) {
+      const factor = aug[row][col] / aug[col][col];
+      for (let j = col; j <= n; j++) {
+        aug[row][j] -= factor * aug[col][j];
+      }
+    }
+  }
+  
+  // Back substitution
+  const x = new Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) {
+    if (Math.abs(aug[i][i]) < 1e-15) {
+      x[i] = 0;
+      continue;
+    }
+    x[i] = aug[i][n];
+    for (let j = i + 1; j < n; j++) {
+      x[i] -= aug[i][j] * x[j];
+    }
+    x[i] /= aug[i][i];
+  }
+  
+  return x;
+}
+
+function updateNetInfo() {
+  if (!simResults) return;
+  const panel = document.getElementById('netInfo');
+  const content = document.getElementById('netInfoContent');
+  panel.classList.remove('hidden');
+  
+  let html = '';
+  Object.entries(simResults.nodes).forEach(([k, v]) => {
+    if (k === '0') return;
+    html += `<div class="flex justify-between"><span class="text-slate-500">Node ${k}:</span><span class="text-sky-400">${formatValue(v, 'V')}</span></div>`;
+  });
+  
+  // Total power
+  let totalPower = 0;
+  Object.values(simResults.components).forEach(r => {
+    if (r.power) totalPower += r.power;
+  });
+  html += `<div class="flex justify-between pt-1 border-t border-slate-700 mt-1"><span class="text-slate-400">Total P:</span><span class="text-amber-400">${formatValue(totalPower, 'W')}</span></div>`;
+  
+  content.innerHTML = html;
+}
+
+// ========================= UTILITY FUNCTIONS =========================
+function formatValue(val, unit) {
+  if (val === undefined || val === null) return '—';
+  const absVal = Math.abs(val);
+  if (absVal >= 1e9) return (val / 1e9).toFixed(2) + ' G' + unit;
+  if (absVal >= 1e6) return (val / 1e6).toFixed(2) + ' M' + unit;
+  if (absVal >= 1e3) return (val / 1e3).toFixed(2) + ' k' + unit;
+  if (absVal >= 1) return val.toFixed(2) + ' ' + unit;
+  if (absVal >= 1e-3) return (val * 1e3).toFixed(2) + ' m' + unit;
+  if (absVal >= 1e-6) return (val * 1e6).toFixed(2) + ' μ' + unit;
+  if (absVal >= 1e-9) return (val * 1e9).toFixed(2) + ' n' + unit;
+  if (absVal >= 1e-12) return (val * 1e12).toFixed(2) + ' p' + unit;
+  return val.toExponential(2) + ' ' + unit;
+}
+
+function getLedColor(comp) {
+  const colors = { red:'#ef4444', green:'#22c55e', blue:'#3b82f6', yellow:'#eab308', white:'#e2e8f0' };
+  return colors[comp.extraValues.ledColor] || '#ef4444';
+}
+
+function showToast(msg, type='info') {
+  const container = document.getElementById('toastContainer');
+  const colors = { success:'bg-emerald-600', error:'bg-red-600', info:'bg-sky-600' };
+  const toast = document.createElement('div');
+  toast.className = `toast ${colors[type]} text-white text-xs font-medium px-3 py-2 rounded-lg shadow-lg`;
+  toast.textContent = msg;
+  container.appendChild(toast);
+  setTimeout(() => toast.remove(), 3000);
+}
+
+function clearCircuit() {
+  components = [];
+  wires = [];
+  nextId = 1;
+  selectedComp = null;
+  wireStart = null;
+  tempWireEnd = null;
+  simulating = false;
+  simResults = null;
+  document.getElementById('netInfo').classList.add('hidden');
+  const btn = document.getElementById('simBtn');
+  btn.className = 'px-4 py-1.5 rounded text-xs font-semibold flex items-center gap-1.5 transition-all bg-emerald-600 hover:bg-emerald-500 text-white';
+  btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg> Simulate';
+  document.getElementById('simBadge').classList.add('hidden');
+  updateProperties();
+  render();
+  showToast('Circuit cleared', 'info');
+}
+
+// ========================= ANIMATION LOOP =========================
+function animate() {
+  animTime++;
+  if (simulating) render();
+  requestAnimationFrame(animate);
+}
+
+// ========================= INITIALIZATION =========================
+function init() {
+  initCanvas();
+  renderPalette('sources');
+  updateModeButtons();
+  animate();
+  
+  // Add a sample circuit
+  const v1 = createComponent('dc_voltage', 'sources', 200, 200);
+  v1.value = 9;
+  v1.label = 'V1';
+  components.push(v1);
+  
+  const r1 = createComponent('resistor', 'passive', 320, 200);
+  r1.value = 1000;
+  r1.label = 'R1';
+  components.push(r1);
+  
+  const r2 = createComponent('resistor', 'passive', 320, 320);
+  r2.value = 2000;
+  r2.label = 'R2';
+  components.push(r2);
+  
+  const led1 = createComponent('led', 'semi', 440, 260);
+  led1.rotation = 90;
+  led1.value = 2;
+  led1.label = 'LED1';
+  components.push(led1);
+  
+  // Connect: V1+ -> R1 left
+  const vp = getPortPositions(v1);
+  const rp = getPortPositions(r1);
+  const r2p = getPortPositions(r2);
+  const lp = getPortPositions(led1);
+  
+  wires.push({ id: nextId++, x1: vp[0].x, y1: vp[0].y, x2: rp[0].x, y2: rp[0].y, startCompId: v1.id, startPortIdx: 0, endCompId: r1.id, endPortIdx: 0, currentDir: 0 });
+  wires.push({ id: nextId++, x1: rp[1].x, y1: rp[1].y, x2: r2p[0].x, y2: r2p[0].y, startCompId: r1.id, startPortIdx: 1, endCompId: r2.id, endPortIdx: 0, currentDir: 0 });
+  wires.push({ id: nextId++, x1: r2p[1].x, y1: r2p[1].y, x2: vp[1].x, y2: vp[1].y, startCompId: r2.id, startPortIdx: 1, endCompId: v1.id, endPortIdx: 1, currentDir: 0 });
+  
+  // Connect LED in parallel with R2
+  wires.push({ id: nextId++, x1: r2p[0].x, y1: r2p[0].y, x2: lp[0].x, y2: lp[0].y, startCompId: r2.id, startPortIdx: 0, endCompId: led1.id, endPortIdx: 0, currentDir: 0 });
+  wires.push({ id: nextId++, x1: r2p[1].x, y1: r2p[1].y, x2: lp[1].x, y2: lp[1].y, startCompId: r2.id, startPortIdx: 1, endCompId: led1.id, endPortIdx: 1, currentDir: 0 });
+  
+  // Center view
+  viewOff.x = canvas.width / devicePixelRatio / 2 - 320;
+  viewOff.y = canvas.height / devicePixelRatio / 2 - 260;
+  
+  render();
+  showToast('Welcome! Sample circuit loaded. Click Simulate to run.', 'success');
+}
+
+init();
+</script>
+</body>
+</html>
